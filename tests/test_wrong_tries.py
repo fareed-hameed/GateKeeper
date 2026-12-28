@@ -11,14 +11,19 @@ def code(client):
     return get_daily_code(cfg["code_secret"], cfg["code_length"])
 
 
+def proxied(ip):
+    """Headers on the https address. The caller can forge the first X-Forwarded-For entry."""
+    return {"X-Real-IP": ip, "X-Forwarded-For": f"198.51.100.9, {ip}"}
+
+
 def attempt(client, value, ip="203.0.113.1"):
     return client.post(
-        "/api/trigger", json={"code": value, "fingerprint": str(uuid.uuid4())}, headers={"X-Real-IP": ip}
+        "/api/trigger", json={"code": value, "fingerprint": str(uuid.uuid4())}, headers=proxied(ip)
     ).status_code
 
 
 def peek(client, pin, ip="203.0.113.1"):
-    return client.post("/api/admin/peek", json={"pin": pin}, headers={"X-Real-IP": ip}).status_code
+    return client.post("/api/admin/peek", json={"pin": pin}, headers=proxied(ip)).status_code
 
 
 def test_sixth_try_is_refused_even_with_new_ids_and_the_right_code(client):

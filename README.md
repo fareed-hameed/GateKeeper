@@ -13,7 +13,7 @@ Daily-code access control for any URL-triggered action. Wrap any API endpoint, I
 5. Rate limiting: configurable max triggers per device, with a time window from first use
 6. Wrong codes and wrong PINs are limited: 5 per address in 15 minutes, 20 in total per hour. Enrolled devices are not affected
 
-AEGIS must sit behind a proxy that sets `X-Real-IP` to the caller's address, as in `nginx/`.
+AEGIS must sit behind a proxy that sets `X-Real-IP` to the caller's address, as in `nginx/`. The https address must also set `X-Forwarded-For`: AEGIS refuses proxied requests without it.
 
 The protected URL is never exposed to end users.
 

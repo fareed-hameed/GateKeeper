@@ -56,6 +56,13 @@ def _too_many_tries():
     return jsonify({"ok": False, "error": "Too many attempts. Try again later."}), 429
 
 
+@bp.before_app_request
+def refuse_unencrypted_address():
+    """The proxy adds X-Forwarded-For only on the https address."""
+    if "X-Real-IP" in request.headers and "X-Forwarded-For" not in request.headers:
+        return "This address is closed. Use the https address.", 403
+
+
 # ---------- Pages ----------
 
 @bp.route("/")
