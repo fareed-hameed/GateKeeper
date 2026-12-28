@@ -156,17 +156,21 @@ def update_device_signature(fingerprint: str, signature: str | None) -> None:
     conn.close()
 
 
-def remove_admin_device(fingerprint: str) -> None:
+def remove_admin_device(device_id: int) -> None:
     conn = get_db()
-    conn.execute("DELETE FROM admin_devices WHERE fingerprint = ?", (fingerprint,))
+    conn.execute("DELETE FROM admin_devices WHERE id = ?", (device_id,))
     conn.commit()
     conn.close()
 
 
-def list_admin_devices() -> list[dict]:
+def list_admin_devices(caller: str) -> list[dict]:
+    """All enrolled devices. The full ID is a credential, so it never leaves here."""
     conn = get_db()
     rows = conn.execute(
-        "SELECT fingerprint, name, role, enrolled_at FROM admin_devices ORDER BY enrolled_at"
+        """SELECT id, substr(fingerprint, 1, 8) AS short_id, fingerprint = ? AS is_me,
+                  name, role, enrolled_at
+           FROM admin_devices ORDER BY enrolled_at""",
+        (caller,),
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -379,7 +383,7 @@ def get_recent_logs(hours: int = 24, limit: int = 100) -> list[dict]:
     since = (now_local() - timedelta(hours=hours)).isoformat()
     conn = get_db()
     rows = conn.execute(
-        """SELECT fingerprint, attempted_at, code_valid,
+        """SELECT substr(fingerprint, 1, 8) AS short_id, attempted_at, code_valid,
                   action_triggered, blocked_reason
            FROM access_log
            WHERE attempted_at >= ?

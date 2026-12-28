@@ -295,21 +295,25 @@ def api_admin_devices():
     if not db.is_admin_device(fingerprint):
         return jsonify({"ok": False, "error": "Not authorized"}), 403
     role = db.get_device_role(fingerprint)
-    return jsonify({"ok": True, "devices": db.list_admin_devices(), "caller_role": role})
+    return jsonify({"ok": True, "devices": db.list_admin_devices(fingerprint), "caller_role": role})
 
 
 @bp.route("/api/admin/devices/remove", methods=["POST"])
 def api_admin_remove_device():
     data = request.get_json(silent=True) or {}
     fingerprint = _device_id(data)
-    target = (data.get("target") or "").strip()
 
     if db.get_device_role(fingerprint) != "super_admin":
         return jsonify({"ok": False, "error": "Only super admins can remove devices"}), 403
-    if fingerprint == target:
+
+    devices = db.list_admin_devices(fingerprint)
+    device = next((d for d in devices if d["id"] == data.get("target")), None)
+    if device is None:
+        return jsonify({"ok": False, "error": "Device not found"}), 404
+    if device["is_me"]:
         return jsonify({"ok": False, "error": "Cannot remove yourself"}), 400
 
-    db.remove_admin_device(target)
+    db.remove_admin_device(device["id"])
     return jsonify({"ok": True})
 
 

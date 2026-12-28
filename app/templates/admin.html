@@ -266,19 +266,19 @@ async function loadDashboard() {
             el.innerHTML = '<p class="muted">No devices enrolled</p>';
         } else {
             el.innerHTML = devicesData.devices.map(d => {
-                const isMe = d.fingerprint === fp;
+                const isMe = d.is_me;
                 const roleBadge = d.role === 'super_admin'
                     ? '<span class="bypass-badge" style="background:rgba(129,140,248,0.15);border-color:rgba(129,140,248,0.3);color:#818cf8;">Super Admin</span>'
                     : '<span class="bypass-badge">Admin</span>';
                 const removeBtn = (!isMe && callerRole === 'super_admin')
-                    ? `<button class="btn-danger btn-sm" onclick="removeDevice('${d.fingerprint}')">Remove</button>`
+                    ? `<button class="btn-danger btn-sm" onclick="removeDevice(${d.id})">Remove</button>`
                     : (isMe ? '<span class="muted">You</span>' : '');
                 return `
                     <div class="device-item">
                         <div>
                             <strong>${esc(d.name)}</strong>
                             ${roleBadge}
-                            <span class="muted">${d.fingerprint.slice(0, 8)}...</span>
+                            <span class="muted">${esc(d.short_id)}...</span>
                         </div>
                         ${removeBtn}
                     </div>`;
@@ -303,7 +303,7 @@ async function loadDashboard() {
                 <tbody>${logsData.logs.map(l => `
                     <tr class="${l.action_triggered ? 'row-success' : 'row-fail'}">
                         <td>${new Date(l.attempted_at).toLocaleString()}</td>
-                        <td>${l.fingerprint.slice(0, 8)}...</td>
+                        <td>${esc(l.short_id)}...</td>
                         <td>${l.action_triggered ? 'Triggered' : (l.blocked_reason || 'Failed')}</td>
                     </tr>
                 `).join('')}</tbody>
