@@ -26,6 +26,12 @@
     --field: rgba(6, 10, 22, .5);
     --shade: rgba(0, 0, 0, .5);
     --core: linear-gradient(145deg, #0369a1, #4f46e5 55%, #7c3aed);
+    /* Bevelled controls: light from the top left. A press swaps raised for pressed. */
+    --face: linear-gradient(170deg, #3d487c, #252d57);
+    --raised:
+        -3px -3px 8px rgba(164, 180, 255, .16), 4px 5px 12px rgba(2, 4, 16, .6),
+        inset 1px 1px 1px rgba(255, 255, 255, .32), inset -1px -2px 3px rgba(2, 4, 16, .45);
+    --pressed: inset 3px 3px 8px rgba(2, 4, 16, .7), inset -2px -2px 6px rgba(164, 180, 255, .16);
     --gutter: 24px;
 }
 
@@ -94,9 +100,12 @@ button:disabled { cursor: default; }
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: rgba(16, 24, 56, .8);
-    border: 1px solid var(--rim);
+    background: var(--face);
+    box-shadow: var(--raised);
 }
+
+.lang-globe:hover { filter: brightness(1.12); }
+.lang-globe:active { box-shadow: var(--pressed); filter: none; }
 
 .lang-dropdown {
     display: none;
@@ -326,13 +335,14 @@ button:disabled { cursor: default; }
     text-align: center;
     text-decoration: none;
     color: var(--ink);
-    background: rgba(255, 255, 255, .08);
-    border: 1px solid var(--field-edge);
+    background: var(--face);
+    box-shadow: var(--raised);
+    transition: box-shadow .16s;
 }
 
-.btn:hover { background: rgba(255, 255, 255, .14); }
-.btn-main { width: 100%; min-height: 56px; border-radius: 28px; background: var(--core); border-color: transparent; color: #fff; font-weight: 700; }
-.btn-main:hover { background: var(--core); filter: brightness(1.12); }
+.btn:hover { filter: brightness(1.12); }
+.btn:active { box-shadow: var(--pressed); filter: none; }
+.btn-main { width: 100%; min-height: 56px; border-radius: 28px; background: var(--core); color: #fff; font-weight: 700; }
 .btn-wide { width: 100%; }
 .btn-danger { color: var(--red-text); }
 
@@ -404,14 +414,22 @@ button:disabled { cursor: default; }
     background: rgba(99, 102, 241, .32);
 }
 
-.tabs { display: flex; gap: 4px; padding: 4px; margin: 24px 0; border-radius: 28px; background: var(--field); border: 1px solid var(--edge); }
+.tabs { display: flex; gap: 4px; padding: 4px; margin: 24px 0; border-radius: 28px; background: var(--field); box-shadow: var(--pressed); }
 .tabs button { flex: 1; min-height: 48px; border-radius: 24px; font-size: 14px; font-weight: 600; color: var(--muted); }
-.tabs button[aria-pressed=true] { color: #0f1729; background: var(--ink); }
+.tabs button[aria-pressed=true] { color: var(--ink); background: var(--face); box-shadow: var(--raised); }
+.tabs button:hover { color: var(--ink); }
+.tabs button:active { color: var(--ink); box-shadow: var(--pressed); }
 
 .link-box { padding: 16px; border-radius: 24px; background: var(--field); border: 1px solid var(--edge); overflow-wrap: anywhere; }
 
 .status { margin-top: 16px; font-weight: 600; text-align: center; }
 .status.error { color: var(--red-text); }
+
+/* High-contrast mode drops shadows, so draw an edge instead. */
+@media (forced-colors: active) {
+    .btn, .lang-globe, .tabs button { border: 1px solid; }
+    .tabs button[aria-pressed=true] { border-width: 3px; }
+}
 
 @media (max-width: 359px) {
     :root { --gutter: 16px; }

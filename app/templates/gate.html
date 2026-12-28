@@ -56,6 +56,7 @@
 const GATE_LANGS = ['en', 'ar', 'ur', 'hi', 'bn'];
 const CODE_LENGTH = {{ code_length | tojson }};
 const DEFAULT_COOLDOWN = 15;
+const MIN_OPEN_MS = 2000;   // "Gate is open" always stays readable
 const CHECK_TIMEOUT_MS = 10000;
 const ICONS = {
     gate: '<path d="M5 21V6l7-3 7 3v15M12 3v18M3 21h18M9.500 12v2M14.500 12v2"/>',
@@ -176,7 +177,9 @@ $('codeForm').addEventListener('submit', async (e) => {
     show('opening');   // confirmed, but the gate needs a moment to move
     await pause(data.open_delay_ms);
     show('ok');
-    await pause((data.cooldown_seconds || DEFAULT_COOLDOWN) * 1000);
+    // The server counts the lock from its confirmation, so the wait above is part of it.
+    const lock = (data.cooldown_seconds || DEFAULT_COOLDOWN) * 1000;
+    await pause(Math.max(lock - data.open_delay_ms, MIN_OPEN_MS));
     dial.disabled = false;
     home();
 });
