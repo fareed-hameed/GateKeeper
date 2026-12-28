@@ -84,8 +84,9 @@
             } catch (e) {
                 finish(null);
             }
-            // Evercookie may hang if a backend stalls — cap the wait.
-            setTimeout(function () { finish(null); }, 2500);
+            // On a first visit evercookie keeps polling for about 3 s. A known phone
+            // answers in under half a second, so cap the wait: visitors watch it.
+            setTimeout(function () { finish(null); }, 1000);
         });
     }
 

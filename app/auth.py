@@ -60,37 +60,20 @@ def check_rate_limit(
     device_stats: dict,
     max_opens: int,
     window_minutes: int,
-) -> tuple[bool, str | None, dict]:
+) -> tuple[bool, str | None]:
     """Check whether a device is allowed to trigger the action.
 
-    Returns (allowed, blocked_reason, info_dict).
+    Returns (allowed, blocked_reason).
     """
-    count = device_stats["successful_count"]
     first_success = device_stats["first_success_at"]
-
-    remaining = max_opens - count
-    window_remaining = None
 
     if first_success:
         if isinstance(first_success, str):
             first_success = datetime.fromisoformat(first_success)
-        window_end = first_success + timedelta(minutes=window_minutes)
-        now = _now_local()
-        window_remaining = max(0, int((window_end - now).total_seconds()))
+        if _now_local() > first_success + timedelta(minutes=window_minutes):
+            return False, "window_expired"
 
-        if now > window_end:
-            return False, "window_expired", {
-                "remaining_attempts": 0,
-                "window_seconds_left": 0,
-            }
+    if device_stats["successful_count"] >= max_opens:
+        return False, "limit_exceeded"
 
-    if count >= max_opens:
-        return False, "limit_exceeded", {
-            "remaining_attempts": 0,
-            "window_seconds_left": window_remaining or 0,
-        }
-
-    return True, None, {
-        "remaining_attempts": remaining,
-        "window_seconds_left": window_remaining,
-    }
+    return True, None

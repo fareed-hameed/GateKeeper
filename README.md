@@ -66,6 +66,8 @@ All settings live in `config.yaml` (gitignored — secrets stay on your server):
 | `daily_reset_hour` | `0` | Hour (0-23) when daily counters reset |
 | `master_pin` | — | PIN required to enroll new admin devices |
 
+One setting lives on the admin page instead, under **System Configuration**, and only a super admin can change it: the wait before the page says the gate is open. It is counted from the moment the action URL confirms. Default 2000 milliseconds, range 0 to 10000.
+
 ## Deployment with GitHub Actions
 
 The included workflow auto-deploys on push to `main`:

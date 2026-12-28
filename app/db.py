@@ -74,6 +74,11 @@ def init_db() -> None:
             attempted_at TIMESTAMP NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_access_log_fp_date
             ON access_log(fingerprint, attempted_at);
     """)
@@ -185,6 +190,8 @@ def admin_device_count() -> int:
 
 # --- Invite Tokens ---
 
+OLDER_INVITE_DAYS = 30  # ended links past this age move to the "older" list
+
 def create_invite_token(
     label: str, created_by: str, max_uses: int = 1, expires_hours: int = 72
 ) -> str:
@@ -254,6 +261,21 @@ def validate_invite_token(token: str) -> dict | None:
     return row
 
 
+def _invite_state(invite: dict, now: datetime) -> dict:
+    """Status of a link, and the list it belongs to: active, ended or older."""
+    expires_at = datetime.fromisoformat(invite["expires_at"]) if invite["expires_at"] else None
+    if invite["used_count"] >= invite["max_uses"]:
+        status = "used"
+    elif not invite["active"]:
+        status = "revoked"
+    elif expires_at and now > expires_at:
+        status = "expired"
+    else:
+        return {"status": "active", "group": "active"}
+    is_older = expires_at and expires_at < now - timedelta(days=OLDER_INVITE_DAYS)
+    return {"status": status, "group": "older" if is_older else "ended"}
+
+
 def list_invite_tokens() -> list[dict]:
     conn = get_db()
     rows = conn.execute(
@@ -261,12 +283,38 @@ def list_invite_tokens() -> list[dict]:
         "FROM invite_tokens ORDER BY created_at DESC"
     ).fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+    now = now_local()
+    return [{**dict(r), **_invite_state(dict(r), now)} for r in rows]
 
 
 def revoke_invite_token(token: str) -> None:
     conn = get_db()
     conn.execute("UPDATE invite_tokens SET active = 0 WHERE token = ?", (token,))
+    conn.commit()
+    conn.close()
+
+
+# --- Settings the owner changes from the admin page ---
+
+DEFAULT_OPEN_DELAY_MS = 2000
+MAX_OPEN_DELAY_MS = 10000
+
+
+def get_open_delay_ms() -> int:
+    """Time between the gate's confirmation and the page saying it is open."""
+    conn = get_db()
+    row = conn.execute("SELECT value FROM settings WHERE key = 'open_delay_ms'").fetchone()
+    conn.close()
+    return int(row["value"]) if row else DEFAULT_OPEN_DELAY_MS
+
+
+def set_open_delay_ms(value: int) -> None:
+    conn = get_db()
+    conn.execute(
+        """INSERT INTO settings (key, value) VALUES ('open_delay_ms', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
+        (str(value),),
+    )
     conn.commit()
     conn.close()
 

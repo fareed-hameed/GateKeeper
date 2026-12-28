@@ -3,435 +3,357 @@
 {% block title %}AEGIS Admin{% endblock %}
 
 {% block content %}
-<!-- Enrollment Screen -->
-<div id="enrollScreen" class="card hidden">
-    <div class="brand">
-        <div class="brand-shield">
-            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M32 4L8 16v16c0 14.4 10.24 27.84 24 32 13.76-4.16 24-17.6 24-32V16L32 4z"
-                      stroke="url(#sg2)" stroke-width="2" fill="rgba(56,189,248,0.05)"/>
-                <path d="M32 20v12m0 4v2" stroke="url(#sg2)" stroke-width="3" stroke-linecap="round"/>
-                <circle cx="32" cy="40" r="2" fill="#38bdf8"/>
-                <defs><linearGradient id="sg2" x1="8" y1="4" x2="56" y2="52">
-                    <stop stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/>
-                </linearGradient></defs>
-            </svg>
-        </div>
-        <h1>AEGIS</h1>
-        <p class="brand-full">Admin Enrollment</p>
+<header class="topbar">
+    <a class="brand" href="/">AEGIS</a>
+    <div id="langBar" class="lang-bar"></div>
+</header>
+<main class="page">
+    <div class="say" role="status">
+        <h1 id="pageTitle"></h1>
+        <p id="pageHint"></p>
     </div>
-    <div class="scanner-line"></div>
-    <p class="subtitle" data-t="enter_master_pin">Enter the master PIN</p>
-    <form id="enrollForm" autocomplete="off">
-        <input type="password" id="enrollPin" placeholder="Master PIN" data-t="master_pin" required>
+
+    <!-- Sign-in -->
+    <form id="enrollForm" class="card stack hidden" autocomplete="off">
+        <div>
+            <label class="label" for="enrollPin" data-t="master_pin">Master PIN</label>
+            <input type="password" id="enrollPin" class="field" required>
+        </div>
         <div id="enrollNameRow" class="hidden">
-            <input type="text" id="enrollName" placeholder="Device name (e.g. My Phone)" data-t="device_name">
+            <label class="label" for="enrollName" data-t="device_name">Device name (e.g. My Phone)</label>
+            <input type="text" id="enrollName" class="field">
         </div>
-        <button type="submit" id="viewCodesBtn" data-t="view_codes">View Codes</button>
-        <button type="button" id="showEnrollBtn" class="btn-secondary" style="margin-top:.5rem;" data-t="enroll_device">Enroll This Device</button>
+        <button type="submit" class="btn btn-main" id="viewCodesBtn"></button>
+        <button type="button" class="btn btn-wide" id="showEnrollBtn" data-t="enroll_device">Enroll This Device</button>
+        <p id="enrollStatus" class="status error hidden"></p>
     </form>
-    <div id="enrollStatus" class="status hidden"></div>
-</div>
 
-<!-- Admin Dashboard -->
-<div id="dashboard" class="card hidden">
-    <div class="brand">
-        <div class="brand-shield">
-            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M32 4L8 16v16c0 14.4 10.24 27.84 24 32 13.76-4.16 24-17.6 24-32V16L32 4z"
-                      stroke="url(#sg3)" stroke-width="2" fill="rgba(56,189,248,0.05)"/>
-                <path d="M22 32l7 7 13-13" stroke="url(#sg3)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                <defs><linearGradient id="sg3" x1="8" y1="4" x2="56" y2="52">
-                    <stop stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/>
-                </linearGradient></defs>
-            </svg>
-        </div>
-        <h1>AEGIS</h1>
-        <p class="brand-full" id="dashTitle">Command Center</p>
-    </div>
+    <!-- Dashboard. data-enrolled: not shown to someone who only typed the PIN. -->
+    <div id="dashboard" class="hidden">
+        <section class="card">
+            <h2 data-t="todays_code">Today's Access Code</h2>
+            <div id="dailyCode" class="daily-code" dir="ltr">------</div>
+            <div class="pair" id="dailyActions"></div>
+        </section>
 
-    <section class="section">
-        <h2 data-t="todays_code">Today's Access Code</h2>
-        <div id="dailyCode" class="daily-code">------</div>
-        <div style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;">
-            <button id="copyCode" class="btn-secondary" data-t="copy_code">Copy Code</button>
-            <button id="copyLink" class="btn-secondary">Copy Link</button>
-        </div>
-    </section>
+        <section class="card">
+            <h2 data-t="upcoming_codes">Upcoming Codes (7 Days)</h2>
+            <div id="upcomingCodes"></div>
+        </section>
 
-    <section class="section">
-        <h2 data-t="upcoming_codes">Upcoming Codes (7 Days)</h2>
-        <div id="upcomingCodes" class="config-grid"></div>
-    </section>
-
-    <section class="section">
-        <h2 data-t="sys_config">System Configuration</h2>
-        <div id="configDisplay" class="config-grid"></div>
-    </section>
-
-    <section class="section">
-        <h2 data-t="enrolled_devices">Enrolled Devices</h2>
-        <div id="deviceList" class="device-list"></div>
-    </section>
-
-    <!-- Invite section: super_admin only -->
-    <section class="section" id="inviteSection" style="display:none;">
-        <h2 data-t="invite_links">Invite Links</h2>
-        <div style="margin-bottom:.75rem;">
-            <input type="text" id="inviteLabel" placeholder="Label (e.g. Mom's Phone)" style="margin-bottom:.5rem;">
-            <button id="createInviteBtn" class="btn-secondary">Generate Invite Link</button>
-        </div>
-        <div id="inviteResult" class="hidden" style="margin-bottom:.75rem;">
-            <div class="config-item" style="word-break:break-all;flex-direction:column;gap:.25rem;">
-                <span class="muted">Share this link:</span>
-                <strong id="inviteUrl" style="color:#38bdf8;font-size:.75rem;"></strong>
+        <section class="card hidden" id="inviteSection">
+            <h2 data-t="invite_links">Invite Links</h2>
+            <form id="inviteForm" class="stack" autocomplete="off">
+                <div>
+                    <label class="label" for="inviteLabel" data-t="invite_label">Label (e.g. Mom's Phone)</label>
+                    <input type="text" id="inviteLabel" class="field">
+                </div>
+                <button type="submit" class="btn btn-main" data-t="generate_invite">Generate Invite Link</button>
+            </form>
+            <div id="inviteResult" class="link-box stack hidden" style="margin-top:16px;">
+                <div>
+                    <span class="muted" data-t="share_link">Share this link:</span>
+                    <strong id="inviteUrl" class="sub" dir="ltr"></strong>
+                </div>
+                <button type="button" id="copyInvite" class="btn" data-t="copy_link">Copy Link</button>
             </div>
-            <button id="copyInvite" class="btn-secondary btn-sm" style="margin-top:.25rem;">Copy Link</button>
-        </div>
-        <div id="inviteList"></div>
-    </section>
+            <div class="tabs" id="inviteTabs"></div>
+            <div id="inviteList"></div>
+        </section>
 
-    <section class="section">
-        <h2 data-t="activity_log">Activity Log</h2>
-        <div id="logList" class="log-list"></div>
-    </section>
-</div>
+        <section class="card" data-enrolled>
+            <h2 data-t="enrolled_devices">Enrolled Devices</h2>
+            <div id="deviceList"></div>
+        </section>
 
-<!-- Loading -->
-<div id="loading" class="card">
-    <div class="brand">
-        <h1>AEGIS</h1>
-        <p class="brand-full">Identifying device...</p>
+        <section class="card" data-enrolled>
+            <h2 data-t="activity_log">Activity Log</h2>
+            <div id="logList"></div>
+        </section>
+
+        <section class="card" data-enrolled>
+            <h2 data-t="sys_config">System Configuration</h2>
+            <div id="configDisplay"></div>
+            <form id="delayForm" class="setting hidden" autocomplete="off">
+                <label class="label" for="openDelay" data-t="open_delay">Wait before showing "Open" (milliseconds)</label>
+                <div class="inline">
+                    <input type="number" id="openDelay" class="field" dir="ltr" inputmode="numeric" min="0" max="10000" step="1" required>
+                    <button type="submit" id="saveDelay" class="btn" data-t="save">Save</button>
+                </div>
+                <p class="muted" style="margin-top:8px;padding:0 24px;" data-t="open_delay_help">Counted from the moment the gate confirms. 2000 = 2 seconds.</p>
+            </form>
+        </section>
     </div>
-    <div class="status-ring">
-        <span class="icon"></span>
-    </div>
-</div>
+</main>
 {% endblock %}
 
 {% block scripts %}
 <script>
-renderLangSelector('langBar', ['en','ar']);
+const $ = id => document.getElementById(id);
+const COPIED_MS = 1500;
+const LOG_TIME = {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'};   // log covers 24 hours
+const INVITE_GROUPS = [['active', 'invites_active'], ['ended', 'invites_ended'], ['older', 'invites_older']];
+const LOG_REASONS = {
+    invalid_code: 'invalid_code', limit_exceeded: 'daily_limit',
+    window_expired: 'window_expired', cooldown: 'pressed_again',
+};
 
-let fp = null;
-let myRole = null;
-let _peekData = null;
+const SIGN_IN_ERRORS = {
+    'Invalid PIN': ['invalid_pin'],
+    'Too many attempts. Try again later.': ['too_many_tries', 'try_later'],
+};
 
-function applyTranslations() {
-    document.querySelectorAll('[data-t]').forEach(el => {
-        const key = el.getAttribute('data-t');
-        if (el.tagName === 'INPUT') el.placeholder = t(key);
-        else el.textContent = t(key);
-    });
-    renderLangSelector('langBar', ['en','ar']);
-    if (myRole && myRole !== 'peek') loadDashboard();
-    if (myRole === 'peek' && _peekData) loadDashboardPeek(_peekData);
+let role = null;          // null | 'peek' | 'admin' | 'super_admin'
+let screen = 'loading';   // loading | signin | dashboard
+let isEnrolling = false;
+let peekCodes = null;
+let invites = [];
+let inviteGroup = 'active';
+
+// --- Small helpers ---
+
+// Builds elements instead of HTML text: names and ids come from other people's devices.
+function el(tag, props = {}, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.filter(child => child !== null));
+    return node;
 }
 
-function onFingerprintReady() {
-    fp = window.gkFingerprint;
-    checkEnrollment();
+const fill = (id, nodes, emptyKey) => $(id).replaceChildren(
+    ...(nodes.length ? nodes : [el('p', {className: 'muted', textContent: t(emptyKey)})]));
+
+const row = (left, right) => el('div', {className: 'row'}, left, right);
+const button = (key, onclick, extra = '') =>
+    el('button', {type: 'button', className: `btn ${extra}`, textContent: t(key), onclick});
+
+function flash(btn, key) {
+    btn.dataset.label ??= btn.textContent;   // a second tap must not take "Saved" for the label
+    btn.textContent = t(key);
+    clearTimeout(btn.flashTimer);
+    btn.flashTimer = setTimeout(() => {
+        btn.textContent = btn.dataset.label;
+        delete btn.dataset.label;
+    }, COPIED_MS);
 }
-if (window.gkFingerprint) { fp = window.gkFingerprint; checkEnrollment(); }
+
+async function copy(text, btn) {
+    try {
+        await navigator.clipboard.writeText(text);
+        flash(btn, 'copied');
+    } catch (err) {
+        flash(btn, 'copy_failed');
+    }
+}
+
+const copyButtons = code => [
+    button('copy_code', e => copy(code, e.currentTarget)),
+    button('copy_link', e => copy(`${location.origin}/?code=${code}`, e.currentTarget)),
+];
 
 async function api(url, body = {}) {
-    body.fingerprint = fp;
-    body.signature = window.gkSignature;
-    const r = await fetch(url, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body)
-    });
-    return r.json();
+    try {
+        const resp = await fetch(url, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({...body, fingerprint: window.gkFingerprint, signature: window.gkSignature}),
+        });
+        return await resp.json();
+    } catch (err) {
+        return {ok: false, error: t('network_error')};
+    }
 }
+
+// --- Page state ---
+
+const TITLES = {
+    loading: ['command_center', 'identifying'],
+    signin: ['admin_enrollment', 'enter_master_pin'],
+    peek: ['access_codes', null],
+    admin: ['command_center', 'admin'],
+    super_admin: ['command_center', 'super_admin'],
+};
+
+function applyTranslations() {
+    document.querySelectorAll('[data-t]').forEach(node => { node.textContent = t(node.dataset.t); });
+    renderLangSelector('langBar', ['en', 'ar']);
+    const [title, hint] = TITLES[screen === 'dashboard' ? role : screen];
+    $('pageTitle').textContent = t(title);
+    $('pageHint').textContent = hint ? t(hint) : '';
+    $('viewCodesBtn').textContent = t(isEnrolling ? 'enroll_and_view' : 'view_codes');
+    if (screen !== 'dashboard') return;
+    if (role === 'peek') renderCodes(peekCodes);
+    else loadDashboard();
+}
+
+function open(next) {
+    screen = next;
+    $('enrollForm').classList.toggle('hidden', next !== 'signin');
+    $('dashboard').classList.toggle('hidden', next !== 'dashboard');
+    document.querySelectorAll('[data-enrolled]').forEach(n => n.classList.toggle('hidden', role === 'peek'));
+    $('inviteSection').classList.toggle('hidden', role !== 'super_admin');
+    $('delayForm').classList.toggle('hidden', role !== 'super_admin');
+    applyTranslations();
+}
+
+// --- Sign-in ---
 
 async function checkEnrollment() {
     const data = await api('/api/admin/check');
-    document.getElementById('loading').classList.add('hidden');
-    if (data.enrolled) {
-        myRole = data.role;
-        if (myRole === 'super_admin') {
-            document.getElementById('dashTitle').textContent = 'Super Admin \u00b7 Command Center';
-        } else {
-            document.getElementById('dashTitle').textContent = 'Admin \u00b7 Dashboard';
-        }
-        document.getElementById('dashboard').classList.remove('hidden');
-        loadDashboard();
-    } else {
-        document.getElementById('enrollScreen').classList.remove('hidden');
-    }
+    role = data.enrolled ? data.role : null;
+    open(role ? 'dashboard' : 'signin');
 }
 
-let enrollMode = false;
-
-document.getElementById('showEnrollBtn').addEventListener('click', () => {
-    enrollMode = true;
-    document.getElementById('enrollNameRow').classList.remove('hidden');
-    document.getElementById('enrollName').required = true;
-    document.getElementById('viewCodesBtn').textContent = 'Enroll & View';
-    document.getElementById('showEnrollBtn').classList.add('hidden');
+$('showEnrollBtn').addEventListener('click', () => {
+    isEnrolling = true;
+    $('enrollNameRow').classList.remove('hidden');
+    $('enrollName').required = true;
+    $('showEnrollBtn').classList.add('hidden');
+    applyTranslations();
 });
 
-document.getElementById('enrollForm').addEventListener('submit', async (e) => {
+$('enrollForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const pin = document.getElementById('enrollPin').value.trim();
-    const st = document.getElementById('enrollStatus');
-
-    if (enrollMode) {
-        const name = document.getElementById('enrollName').value.trim();
-        if (!name) return;
-        const data = await api('/api/admin/enroll', {pin, name});
-        if (data.ok) {
-            myRole = 'super_admin';
-            document.getElementById('enrollScreen').classList.add('hidden');
-            document.getElementById('dashboard').classList.remove('hidden');
-            loadDashboard();
-        } else {
-            st.textContent = data.error || 'Enrollment failed';
-            st.className = 'status error';
-        }
-    } else {
-        // View codes only — verify PIN without enrolling
-        const data = await api('/api/admin/peek', {pin});
-        if (data.ok) {
-            myRole = 'peek';
-            _peekData = data;
-            document.getElementById('enrollScreen').classList.add('hidden');
-            document.getElementById('dashboard').classList.remove('hidden');
-            loadDashboardPeek(data);
-        } else {
-            st.textContent = data.error || 'Invalid PIN';
-            st.className = 'status error';
-        }
+    const pin = $('enrollPin').value.trim();
+    const data = isEnrolling
+        ? await api('/api/admin/enroll', {pin, name: $('enrollName').value.trim()})
+        : await api('/api/admin/peek', {pin});   // codes only, device not enrolled
+    if (!data.ok) {
+        const known = SIGN_IN_ERRORS[data.error];
+        $('enrollStatus').textContent = known ? known.map(key => t(key)).join('. ') : data.error;
+        $('enrollStatus').classList.remove('hidden');
+        return;
     }
+    role = isEnrolling ? 'super_admin' : 'peek';
+    peekCodes = isEnrolling ? null : data;
+    $('enrollPin').value = '';
+    open('dashboard');
 });
+
+// --- Dashboard ---
+
+function renderCodes({code, upcoming}) {
+    $('dailyCode').textContent = code;
+    $('dailyActions').replaceChildren(...copyButtons(code));
+    fill('upcomingCodes', upcoming.map(c => el('div', {className: 'row code-row'},
+        el('div', {className: 'row-head'},
+            el('span', {textContent: `${c.day} ${c.date} ${c.time}`}),
+            el('span', {className: 'code-value', textContent: c.code})),
+        el('div', {className: 'pair'}, ...copyButtons(c.code)))), 'no_activity');
+}
+
+function renderConfig(c) {
+    const items = [
+        ['max_triggers', c.max_opens_per_device],
+        ['access_window', `${c.access_window_minutes} min`],
+        ['daily_reset', `${String(c.daily_reset_hour).padStart(2, '0')}:00`],
+        ['code_digits', c.code_length],
+        ['action', `${c.action_label} (${c.action_method})`],
+    ];
+    fill('configDisplay', items.map(([key, value]) =>
+        row(el('span', {textContent: t(key)}), el('strong', {dir: 'ltr', textContent: value}))), 'no_activity');
+    $('openDelay').value = c.open_delay_ms;
+}
+
+$('delayForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = await api('/api/admin/settings', {open_delay_ms: Number($('openDelay').value)});
+    flash($('saveDelay'), data.ok ? 'saved' : 'save_failed');
+});
+
+function renderDevices({devices, caller_role: callerRole}) {
+    fill('deviceList', devices.map(d => {
+        const isMe = d.is_me;
+        const canRemove = !isMe && callerRole === 'super_admin';
+        const info = el('div', {},
+            el('strong', {textContent: d.name}),
+            el('span', {className: 'badge', textContent: t(d.role === 'super_admin' ? 'super_admin' : 'admin')}),
+            el('span', {className: 'muted sub', textContent: d.short_id}));
+        const action = canRemove ? button('remove', () => removeDevice(d.id), 'btn-danger')
+            : isMe ? el('span', {className: 'muted', textContent: t('you')}) : null;
+        return row(info, action);
+    }), 'no_devices');
+}
+
+function renderLogs(logs) {
+    fill('logList', logs.map(l => row(
+        el('div', {},
+            el('span', {className: 'when', dir: 'ltr', textContent: new Date(l.attempted_at).toLocaleString([], LOG_TIME)}),
+            el('span', {className: 'muted sub', textContent: l.short_id})),
+        el('strong', {
+            className: l.action_triggered ? 'good' : 'bad',
+            textContent: t(l.action_triggered ? 'triggered' : LOG_REASONS[l.blocked_reason] || 'gate_failed'),
+        }))), 'no_activity');
+}
 
 async function loadDashboard() {
-    const [codeData, configData, devicesData, logsData] = await Promise.all([
-        api('/api/admin/code'),
-        api('/api/admin/config'),
-        api('/api/admin/devices'),
-        api('/api/admin/logs'),
+    const [codes, config, devices, logs] = await Promise.all([
+        api('/api/admin/code'), api('/api/admin/config'), api('/api/admin/devices'), api('/api/admin/logs'),
     ]);
-
-    // Daily code
-    if (codeData.ok) {
-        document.getElementById('dailyCode').textContent = codeData.code;
-
-        // Upcoming codes
-        if (codeData.upcoming) {
-            document.getElementById('upcomingCodes').innerHTML = codeData.upcoming.map(c => `
-                <div class="code-card">
-                    <div class="code-card-header">
-                        <span class="code-date">${c.day} ${c.date} ${c.time}</span>
-                        <span class="code-value">${c.code}</span>
-                    </div>
-                    <div class="code-card-actions">
-                        <button class="btn-secondary btn-sm copy-code-btn" data-code="${c.code}">Copy Code</button>
-                        <button class="btn-secondary btn-sm copy-link-btn" data-code="${c.code}">Copy Link</button>
-                    </div>
-                </div>
-            `).join('');
-            document.querySelectorAll('.copy-code-btn').forEach(b => {
-                b.addEventListener('click', () => {
-                    navigator.clipboard.writeText(b.dataset.code).then(() => {
-                        b.textContent = 'Copied!';
-                        setTimeout(() => b.textContent = 'Copy Code', 1500);
-                    });
-                });
-            });
-            document.querySelectorAll('.copy-link-btn').forEach(b => {
-                b.addEventListener('click', () => copyCodeLink(b.dataset.code, b));
-            });
-        }
-    }
-
-    // Config
-    if (configData.ok) {
-        const c = configData.config;
-        document.getElementById('configDisplay').innerHTML = `
-            <div class="config-item"><span>Max triggers/device/day</span><strong>${c.max_opens_per_device}</strong></div>
-            <div class="config-item"><span>Access window</span><strong>${c.access_window_minutes} min</strong></div>
-            <div class="config-item"><span>Daily reset</span><strong>${String(c.daily_reset_hour).padStart(2,'0')}:00</strong></div>
-            <div class="config-item"><span>Code digits</span><strong>${c.code_length}</strong></div>
-            <div class="config-item"><span>Action</span><strong>${c.action_label} (${c.action_method})</strong></div>
-        `;
-    }
-
-    // Devices
-    if (devicesData.ok) {
-        const el = document.getElementById('deviceList');
-        const callerRole = devicesData.caller_role;
-        if (!devicesData.devices.length) {
-            el.innerHTML = '<p class="muted">No devices enrolled</p>';
-        } else {
-            el.innerHTML = devicesData.devices.map(d => {
-                const isMe = d.is_me;
-                const roleBadge = d.role === 'super_admin'
-                    ? '<span class="bypass-badge" style="background:rgba(129,140,248,0.15);border-color:rgba(129,140,248,0.3);color:#818cf8;">Super Admin</span>'
-                    : '<span class="bypass-badge">Admin</span>';
-                const removeBtn = (!isMe && callerRole === 'super_admin')
-                    ? `<button class="btn-danger btn-sm" onclick="removeDevice(${d.id})">Remove</button>`
-                    : (isMe ? '<span class="muted">You</span>' : '');
-                return `
-                    <div class="device-item">
-                        <div>
-                            <strong>${esc(d.name)}</strong>
-                            ${roleBadge}
-                            <span class="muted">${esc(d.short_id)}...</span>
-                        </div>
-                        ${removeBtn}
-                    </div>`;
-            }).join('');
-        }
-    }
-
-    // Invite section (super_admin only)
-    if (myRole === 'super_admin') {
-        document.getElementById('inviteSection').style.display = '';
-        loadInvites();
-    }
-
-    // Logs
-    if (logsData.ok) {
-        const el = document.getElementById('logList');
-        if (!logsData.logs.length) {
-            el.innerHTML = '<p class="muted">No recent activity</p>';
-        } else {
-            el.innerHTML = `<table class="log-table">
-                <thead><tr><th>Time</th><th>Device</th><th>Result</th></tr></thead>
-                <tbody>${logsData.logs.map(l => `
-                    <tr class="${l.action_triggered ? 'row-success' : 'row-fail'}">
-                        <td>${new Date(l.attempted_at).toLocaleString()}</td>
-                        <td>${esc(l.short_id)}...</td>
-                        <td>${l.action_triggered ? 'Triggered' : (l.blocked_reason || 'Failed')}</td>
-                    </tr>
-                `).join('')}</tbody>
-            </table>`;
-        }
-    }
+    if (codes.ok) renderCodes(codes);
+    if (config.ok) renderConfig(config.config);
+    if (devices.ok) renderDevices(devices);
+    if (logs.ok) renderLogs(logs.logs);
+    if (role === 'super_admin') loadInvites();
 }
 
-function loadDashboardPeek(data) {
-    document.getElementById('dashTitle').textContent = 'Access Codes';
-    // Show codes only — hide everything else
-    document.getElementById('dailyCode').textContent = data.code;
-    if (data.upcoming) {
-        document.getElementById('upcomingCodes').innerHTML = data.upcoming.map(c => `
-            <div class="code-card">
-                <div class="code-card-header">
-                    <span class="code-date">${c.day} ${c.date} ${c.time}</span>
-                    <span class="code-value">${c.code}</span>
-                </div>
-                <div class="code-card-actions">
-                    <button class="btn-secondary btn-sm copy-code-btn" data-code="${c.code}">Copy Code</button>
-                    <button class="btn-secondary btn-sm copy-link-btn" data-code="${c.code}">Copy Link</button>
-                </div>
-            </div>
-        `).join('');
-        document.querySelectorAll('.copy-code-btn').forEach(b => {
-            b.addEventListener('click', () => {
-                navigator.clipboard.writeText(b.dataset.code).then(() => {
-                    b.textContent = 'Copied!';
-                    setTimeout(() => b.textContent = 'Copy Code', 1500);
-                });
-            });
+async function removeDevice(target) {
+    if (!confirm(t('remove_confirm'))) return;
+    await api('/api/admin/devices/remove', {target});
+    loadDashboard();
+}
+
+// --- Invites: the list opens on active links; ended and older ones are one tap away ---
+
+function renderInvites() {
+    const inGroup = group => invites.filter(i => i.group === group);
+    $('inviteTabs').replaceChildren(...INVITE_GROUPS.map(([group, key]) => {
+        const tab = el('button', {
+            type: 'button',
+            textContent: `${t(key)} ${inGroup(group).length}`,
+            onclick: () => { inviteGroup = group; renderInvites(); },
         });
-        document.querySelectorAll('.copy-link-btn').forEach(b => {
-            b.addEventListener('click', () => copyCodeLink(b.dataset.code, b));
-        });
-    }
-    // Hide non-code sections
-    document.querySelectorAll('#dashboard .section').forEach((s, i) => {
-        if (i > 1) s.style.display = 'none'; // keep code + upcoming, hide rest
-    });
+        tab.setAttribute('aria-pressed', group === inviteGroup);
+        return tab;
+    }));
+    fill('inviteList', inGroup(inviteGroup).map(i => {
+        const until = i.expires_at ? new Date(i.expires_at).toLocaleDateString() : '';
+        const status = i.status === 'active' ? `${t('ends')} ${until}`
+            : i.status === 'expired' ? `${t('expired')} ${until}` : t(i.status);
+        return row(
+            el('div', {}, el('strong', {textContent: i.label}), el('span', {className: 'muted sub', textContent: status})),
+            i.status === 'active' ? button('revoke', () => revokeInvite(i.token), 'btn-danger') : null);
+    }), inviteGroup === 'active' ? 'no_active_invites' : 'no_invites_here');
 }
 
 async function loadInvites() {
     const data = await api('/api/admin/invites');
     if (!data.ok) return;
-    const el = document.getElementById('inviteList');
-    if (!data.invites.length) {
-        el.innerHTML = '<p class="muted">No invites created yet</p>';
-        return;
-    }
-    el.innerHTML = data.invites.map(inv => {
-        const expired = inv.expires_at && new Date(inv.expires_at) < new Date();
-        const exhausted = inv.used_count >= inv.max_uses;
-        const inactive = !inv.active || expired || exhausted;
-        const statusText = inactive
-            ? (expired ? 'Expired' : exhausted ? 'Used' : 'Revoked')
-            : `${inv.used_count}/${inv.max_uses} used`;
-        return `
-            <div class="device-item">
-                <div>
-                    <strong>${esc(inv.label)}</strong>
-                    <span class="muted">${statusText}</span>
-                </div>
-                ${!inactive ? `<button class="btn-danger btn-sm" onclick="revokeInvite('${inv.token}')">Revoke</button>` : ''}
-            </div>`;
-    }).join('');
+    invites = data.invites;
+    renderInvites();
 }
 
-document.getElementById('createInviteBtn').addEventListener('click', async () => {
-    const label = document.getElementById('inviteLabel').value.trim() || 'Invite';
+$('inviteForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const label = $('inviteLabel').value.trim() || 'Invite';
     const data = await api('/api/admin/invites/create', {label, max_uses: 1, expires_hours: 72});
-    if (data.ok) {
-        const url = `${location.origin}/enroll/${data.token}`;
-        document.getElementById('inviteUrl').textContent = url;
-        document.getElementById('inviteResult').classList.remove('hidden');
-        document.getElementById('inviteLabel').value = '';
-        loadInvites();
-    }
+    if (!data.ok) return;
+    $('inviteUrl').textContent = `${location.origin}/enroll/${data.token}`;
+    $('inviteResult').classList.remove('hidden');
+    $('inviteLabel').value = '';
+    inviteGroup = 'active';
+    loadInvites();
 });
 
-document.getElementById('copyInvite').addEventListener('click', () => {
-    const url = document.getElementById('inviteUrl').textContent;
-    navigator.clipboard.writeText(url).then(() => {
-        document.getElementById('copyInvite').textContent = 'Copied!';
-        setTimeout(() => document.getElementById('copyInvite').textContent = 'Copy Link', 1500);
-    });
-});
+$('copyInvite').addEventListener('click', e => copy($('inviteUrl').textContent, e.currentTarget));
 
 async function revokeInvite(token) {
-    if (!confirm('Revoke this invite?')) return;
+    if (!confirm(t('revoke_confirm'))) return;
     await api('/api/admin/invites/revoke', {token});
     loadInvites();
 }
 
-async function removeDevice(target) {
-    if (!confirm('Remove this device?')) return;
-    await api('/api/admin/devices/remove', {target});
-    loadDashboard();
-}
-
-document.getElementById('copyCode').addEventListener('click', () => {
-    const code = document.getElementById('dailyCode').textContent;
-    navigator.clipboard.writeText(code).then(() => {
-        const btn = document.getElementById('copyCode');
-        btn.textContent = 'Copied!';
-        setTimeout(() => btn.textContent = 'Copy Code', 1500);
-    });
-});
-
-function copyCodeLink(code, btnEl) {
-    const link = `${location.origin}/?code=${code}`;
-    navigator.clipboard.writeText(link).then(() => {
-        const prev = btnEl.textContent;
-        btnEl.textContent = 'Copied!';
-        setTimeout(() => btnEl.textContent = prev, 1500);
-    });
-}
-
-document.getElementById('copyLink').addEventListener('click', () => {
-    const code = document.getElementById('dailyCode').textContent;
-    copyCodeLink(code, document.getElementById('copyLink'));
-});
-
-function esc(s) {
-    const d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
-}
+applyTranslations();
+function onFingerprintReady() { checkEnrollment(); }
+if (window.gkFingerprint) checkEnrollment();
 </script>
 {% endblock %}

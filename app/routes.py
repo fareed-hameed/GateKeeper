@@ -61,7 +61,7 @@ def _too_many_tries():
 @bp.route("/")
 def index():
     cfg = current_app.config["GK"]
-    return render_template("gate.html", action_label=cfg["action_label"])
+    return render_template("gate.html", code_length=cfg["code_length"])
 
 
 @bp.route("/admin")
@@ -75,6 +75,12 @@ def enroll_page(token):
 
 
 # ---------- API: Trigger ----------
+
+def _code_refused():
+    """One reply for a wrong code and a used-up code: visitors must not learn
+    how long or how often a code works. The real reason is in the access log."""
+    return jsonify({"ok": False, "error": "Code not accepted"}), 403
+
 
 @bp.route("/api/trigger", methods=["POST"])
 def api_trigger():
@@ -93,7 +99,7 @@ def api_trigger():
         return _too_many_tries()
     if not accepted:
         db.log_access(fingerprint, code_valid=False, blocked_reason="invalid_code", signature=signature)
-        return jsonify({"ok": False, "error": "Invalid code"}), 403
+        return _code_refused()
 
     cooldown = cfg.get("cooldown_seconds", 15)
     stats = db.get_device_stats(fingerprint, cfg["daily_reset_hour"])
@@ -113,21 +119,13 @@ def api_trigger():
                 "cooldown_seconds": wait,
             }), 429
 
-    allowed, reason, info = check_rate_limit(
+    allowed, reason = check_rate_limit(
         stats, cfg["max_opens_per_device"], cfg["access_window_minutes"]
     )
 
     if not allowed:
         db.log_access(fingerprint, code_valid=True, blocked_reason=reason, signature=signature)
-        messages = {
-            "limit_exceeded": "Daily limit reached",
-            "window_expired": "Access window has expired",
-        }
-        return jsonify({
-            "ok": False,
-            "error": messages.get(reason, "Access denied"),
-            **info,
-        }), 429
+        return _code_refused()
 
     # Action lock — drop concurrent requests
     if not _action_lock.acquire(blocking=False):
@@ -144,16 +142,11 @@ def api_trigger():
         fingerprint, code_valid=True, action_triggered=result["success"], signature=signature,
     )
 
-    updated_stats = db.get_device_stats(fingerprint, cfg["daily_reset_hour"])
-    _, _, updated_info = check_rate_limit(
-        updated_stats, cfg["max_opens_per_device"], cfg["access_window_minutes"]
-    )
-
     return jsonify({
         "ok": result["success"],
         "error": result["error"],
         "cooldown_seconds": cooldown,
-        **updated_info,
+        "open_delay_ms": db.get_open_delay_ms(),
     })
 
 
@@ -233,6 +226,7 @@ def api_bypass():
         "error": result["error"],
         "remaining_attempts": trusted_max - count - (1 if result["success"] else 0),
         "cooldown_seconds": cooldown,
+        "open_delay_ms": db.get_open_delay_ms(),
     })
 
 
@@ -354,8 +348,24 @@ def api_admin_config():
             "code_length": cfg["code_length"],
             "action_label": cfg["action_label"],
             "action_method": cfg["action_method"],
+            "open_delay_ms": db.get_open_delay_ms(),
         },
     })
+
+
+@bp.route("/api/admin/settings", methods=["POST"])
+def api_admin_settings():
+    data = request.get_json(silent=True) or {}
+    fingerprint = _device_id(data)
+    if db.get_device_role(fingerprint) != "super_admin":
+        return jsonify({"ok": False, "error": "Only super admins can change settings"}), 403
+
+    delay = data.get("open_delay_ms")
+    if type(delay) is not int or not 0 <= delay <= db.MAX_OPEN_DELAY_MS:
+        return jsonify({"ok": False, "error": f"Enter 0 to {db.MAX_OPEN_DELAY_MS}"}), 400
+
+    db.set_open_delay_ms(delay)
+    return jsonify({"ok": True})
 
 
 # ---------- API: Invite Tokens ----------
