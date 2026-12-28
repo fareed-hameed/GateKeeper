@@ -11,6 +11,9 @@ Daily-code access control for any URL-triggered action. Wrap any API endpoint, I
 3. Users enter the code on a mobile-friendly page to trigger the action
 4. **Device fingerprinting** tracks unique devices — no accounts needed
 5. Rate limiting: configurable max triggers per device, with a time window from first use
+6. Wrong codes and wrong PINs are limited: 5 per address in 15 minutes, 20 in total per hour. Enrolled devices are not affected
+
+AEGIS must sit behind a proxy that sets `X-Real-IP` to the caller's address, as in `nginx/`.
 
 The protected URL is never exposed to end users.
 

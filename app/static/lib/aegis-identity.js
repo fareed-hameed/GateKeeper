@@ -21,7 +21,6 @@
     'use strict';
 
     var KEY = 'aegis_did';
-    var LEGACY_KEY = 'aegis_device_id'; // from the old FingerprintJS implementation
 
     function uuidv4() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -44,17 +43,26 @@
         );
     }
 
+    // Keep a stored value only if it is a random UUID; the server refuses others.
+    function validId(value) {
+        var id = String(value || '').trim().toLowerCase();
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id) ? id : null;
+    }
+
     function initEvercookie() {
         if (typeof evercookie !== 'function') return null;
         try {
-            // Enable client-side-only backends. Everything requiring a server
-            // endpoint (png, etag, cache) or deprecated plugins (lso/flash,
-            // silverlight, java) stays off by default.
+            // Client-side backends only. png, etag and cache are ON by default
+            // in evercookie and need PHP files AEGIS does not have: they would
+            // store the public "404 Not Found" page as the device ID.
             return new evercookie({
                 history: false,
                 java: false,
                 silverlight: false,
                 lso: false,
+                pngCookieName: false,
+                etagCookieName: false,
+                cacheCookieName: false,
                 db: true,
                 idb: true
             });
@@ -72,7 +80,7 @@
                 resolve(v || null);
             };
             try {
-                ec.get(key, function (value) { finish(value); });
+                ec.get(key, function (value) { finish(value); }, 1); // 1 = do not re-save what was read
             } catch (e) {
                 finish(null);
             }
@@ -131,12 +139,9 @@
 
         // 1. Look for an existing UUID in any available store.
         var did = null;
-        if (ec) did = await ecGet(ec, KEY);
-        if (!did) did = lsGet(KEY);
-        if (!did) did = cookieGet(KEY);
-        // Legacy FingerprintJS visitor-id — if present, reuse it so previously
-        // enrolled devices still recognised on this browser carry over.
-        if (!did) did = lsGet(LEGACY_KEY);
+        if (ec) did = validId(await ecGet(ec, KEY));
+        if (!did) did = validId(lsGet(KEY));
+        if (!did) did = validId(cookieGet(KEY));
 
         // 2. Generate if absent.
         if (!did) {

@@ -6,6 +6,10 @@ from datetime import datetime, timedelta, timezone
 
 DB_PATH = os.environ.get("GATEKEEPER_DB", "gatekeeper.db")
 
+# Wrong code or PIN tries allowed before further tries are refused unread.
+NETWORK_TRIES, NETWORK_MINUTES = 5, 15
+TOTAL_TRIES, TOTAL_MINUTES = 20, 60
+
 # Configurable timezone offset — set via set_tz_offset() at app startup
 _TZ_OFFSET_HOURS = 3  # default GMT+3
 
@@ -61,6 +65,13 @@ def init_db() -> None:
             max_uses INTEGER DEFAULT 1,
             used_count INTEGER DEFAULT 0,
             active BOOLEAN DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS wrong_tries (
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            network TEXT NOT NULL,
+            attempted_at TIMESTAMP NOT NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_access_log_fp_date
@@ -252,6 +263,49 @@ def list_invite_tokens() -> list[dict]:
 def revoke_invite_token(token: str) -> None:
     conn = get_db()
     conn.execute("UPDATE invite_tokens SET active = 0 WHERE token = ?", (token,))
+    conn.commit()
+    conn.close()
+
+
+# --- Wrong Tries ---
+
+def claim_attempt(kind: str, network: str) -> int | None:
+    """Count one try before it is judged. Returns its id, or None when over a limit.
+
+    Counting first, in one write transaction, stops parallel guesses in either
+    worker from slipping past the limit.
+    """
+    now = now_local()
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "DELETE FROM wrong_tries WHERE attempted_at < ?",
+            ((now - timedelta(minutes=TOTAL_MINUTES)).isoformat(),),
+        )
+        total = conn.execute(
+            "SELECT COUNT(*) FROM wrong_tries WHERE kind = ?", (kind,)
+        ).fetchone()[0]
+        recent = conn.execute(
+            "SELECT COUNT(*) FROM wrong_tries WHERE kind = ? AND network = ? AND attempted_at >= ?",
+            (kind, network, (now - timedelta(minutes=NETWORK_MINUTES)).isoformat()),
+        ).fetchone()[0]
+        attempt = None
+        if total < TOTAL_TRIES and recent < NETWORK_TRIES:
+            attempt = conn.execute(
+                "INSERT INTO wrong_tries (kind, network, attempted_at) VALUES (?, ?, ?)",
+                (kind, network, now.isoformat()),
+            ).lastrowid
+        conn.commit()
+        return attempt
+    finally:
+        conn.close()
+
+
+def release_attempt(attempt: int) -> None:
+    """The try was right, so it does not count."""
+    conn = get_db()
+    conn.execute("DELETE FROM wrong_tries WHERE id = ?", (attempt,))
     conn.commit()
     conn.close()
 

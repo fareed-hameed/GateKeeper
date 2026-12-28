@@ -1,5 +1,6 @@
+import ipaddress
+import re
 import threading
-from collections import defaultdict
 from datetime import datetime
 
 from flask import Blueprint, request, jsonify, render_template, current_app
@@ -10,25 +11,49 @@ from . import db
 
 bp = Blueprint("gatekeeper", __name__)
 
-# Simple in-memory rate limiter for PIN attempts (per IP)
-_pin_attempts = defaultdict(list)  # ip -> [timestamp, ...]
-PIN_MAX_ATTEMPTS = 5
-PIN_WINDOW_SECONDS = 900  # 15 minutes
+# Only a random device ID is accepted: any other text could be known to strangers.
+_DEVICE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+SIGNATURE_MAX_LENGTH = 64
 
 # Action lock — only one action call can be in-flight at a time
 _action_lock = threading.Lock()
 
 
-def _check_pin_rate(ip: str) -> bool:
-    """Returns True if allowed, False if rate limited."""
-    now = datetime.utcnow()
-    window = [t for t in _pin_attempts[ip] if (now - t).total_seconds() < PIN_WINDOW_SECONDS]
-    _pin_attempts[ip] = window
-    return len(window) < PIN_MAX_ATTEMPTS
+def _device_id(data: dict) -> str:
+    """The caller's device ID, or an empty string when it is not a random UUID."""
+    value = str(data.get("fingerprint") or "").strip().lower()
+    return value if _DEVICE_ID.fullmatch(value) else ""
 
 
-def _record_pin_attempt(ip: str) -> None:
-    _pin_attempts[ip].append(datetime.utcnow())
+def _signature(data: dict) -> str | None:
+    return str(data.get("signature") or "").strip()[:SIGNATURE_MAX_LENGTH] or None
+
+
+def _client_network() -> str:
+    """Caller address as set by nginx. One IPv6 /64 is one caller."""
+    raw = request.headers.get("X-Real-IP") or request.remote_addr or ""
+    try:
+        address = ipaddress.ip_address(raw)
+    except ValueError:
+        return "unknown"
+    if address.version == 6:
+        return str(ipaddress.ip_network((address, 64), strict=False))
+    return str(address)
+
+
+def _secret_accepted(kind: str, given: str, expected: str) -> bool | None:
+    """Compare a code or PIN. None means too many wrong tries, so not compared."""
+    attempt = db.claim_attempt(kind, _client_network())
+    if attempt is None:
+        return None
+    if given != expected:
+        return False
+    db.release_attempt(attempt)
+    return True
+
+
+def _too_many_tries():
+    return jsonify({"ok": False, "error": "Too many attempts. Try again later."}), 429
 
 
 # ---------- Pages ----------
@@ -56,14 +81,17 @@ def api_trigger():
     cfg = current_app.config["GK"]
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip()
-    fingerprint = (data.get("fingerprint") or "").strip()
-    signature = (data.get("signature") or "").strip() or None
+    fingerprint = _device_id(data)
+    signature = _signature(data)
 
     if not fingerprint:
         return jsonify({"ok": False, "error": "Device identification required"}), 400
 
     expected = get_daily_code(cfg["code_secret"], cfg["code_length"])
-    if code != expected:
+    accepted = _secret_accepted("code", code, expected)
+    if accepted is None:
+        return _too_many_tries()
+    if not accepted:
         db.log_access(fingerprint, code_valid=False, blocked_reason="invalid_code", signature=signature)
         return jsonify({"ok": False, "error": "Invalid code"}), 403
 
@@ -135,8 +163,8 @@ def api_trigger():
 def api_bypass():
     cfg = current_app.config["GK"]
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
-    signature = (data.get("signature") or "").strip() or None
+    fingerprint = _device_id(data)
+    signature = _signature(data)
 
     if not fingerprint:
         return jsonify({"ok": False, "error": "Device identification required"}), 400
@@ -213,7 +241,7 @@ def api_bypass():
 @bp.route("/api/admin/check", methods=["POST"])
 def api_admin_check():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     if not fingerprint:
         return jsonify({"ok": False, "enrolled": False}), 400
     role = db.get_device_role(fingerprint)
@@ -224,20 +252,18 @@ def api_admin_check():
 def api_admin_enroll():
     cfg = current_app.config["GK"]
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
-    signature = (data.get("signature") or "").strip() or None
+    fingerprint = _device_id(data)
+    signature = _signature(data)
     pin = (data.get("pin") or "").strip()
     name = (data.get("name") or "").strip() or "Admin Device"
 
     if not fingerprint:
         return jsonify({"ok": False, "error": "Device identification required"}), 400
 
-    ip = request.remote_addr or "unknown"
-    if not _check_pin_rate(ip):
-        return jsonify({"ok": False, "error": "Too many attempts. Try again later."}), 429
-
-    if pin != cfg["master_pin"]:
-        _record_pin_attempt(ip)
+    accepted = _secret_accepted("pin", pin, cfg["master_pin"])
+    if accepted is None:
+        return _too_many_tries()
+    if not accepted:
         return jsonify({"ok": False, "error": "Invalid PIN"}), 403
 
     db.enroll_admin_device(fingerprint, name, role="super_admin", signature=signature)
@@ -251,12 +277,10 @@ def api_admin_peek():
     data = request.get_json(silent=True) or {}
     pin = (data.get("pin") or "").strip()
 
-    ip = request.remote_addr or "unknown"
-    if not _check_pin_rate(ip):
-        return jsonify({"ok": False, "error": "Too many attempts. Try again later."}), 429
-
-    if pin != cfg["master_pin"]:
-        _record_pin_attempt(ip)
+    accepted = _secret_accepted("pin", pin, cfg["master_pin"])
+    if accepted is None:
+        return _too_many_tries()
+    if not accepted:
         return jsonify({"ok": False, "error": "Invalid PIN"}), 403
 
     code = get_daily_code(cfg["code_secret"], cfg["code_length"])
@@ -267,7 +291,7 @@ def api_admin_peek():
 @bp.route("/api/admin/devices", methods=["POST"])
 def api_admin_devices():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     if not db.is_admin_device(fingerprint):
         return jsonify({"ok": False, "error": "Not authorized"}), 403
     role = db.get_device_role(fingerprint)
@@ -277,7 +301,7 @@ def api_admin_devices():
 @bp.route("/api/admin/devices/remove", methods=["POST"])
 def api_admin_remove_device():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     target = (data.get("target") or "").strip()
 
     if db.get_device_role(fingerprint) != "super_admin":
@@ -293,7 +317,7 @@ def api_admin_remove_device():
 def api_admin_code():
     cfg = current_app.config["GK"]
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     if not db.is_admin_device(fingerprint):
         return jsonify({"ok": False, "error": "Not authorized"}), 403
     code = get_daily_code(cfg["code_secret"], cfg["code_length"])
@@ -304,7 +328,7 @@ def api_admin_code():
 @bp.route("/api/admin/logs", methods=["POST"])
 def api_admin_logs():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     if not db.is_admin_device(fingerprint):
         return jsonify({"ok": False, "error": "Not authorized"}), 403
     return jsonify({"ok": True, "logs": db.get_recent_logs()})
@@ -314,7 +338,7 @@ def api_admin_logs():
 def api_admin_config():
     cfg = current_app.config["GK"]
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     if not db.is_admin_device(fingerprint):
         return jsonify({"ok": False, "error": "Not authorized"}), 403
     return jsonify({
@@ -335,7 +359,7 @@ def api_admin_config():
 @bp.route("/api/admin/invites", methods=["POST"])
 def api_admin_invites():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     if db.get_device_role(fingerprint) != "super_admin":
         return jsonify({"ok": False, "error": "Only super admins can manage invites"}), 403
     return jsonify({"ok": True, "invites": db.list_invite_tokens()})
@@ -344,7 +368,7 @@ def api_admin_invites():
 @bp.route("/api/admin/invites/create", methods=["POST"])
 def api_admin_create_invite():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     label = (data.get("label") or "").strip() or "Invite"
     max_uses = min(max(int(data.get("max_uses", 1)), 1), 50)
     expires_hours = min(max(int(data.get("expires_hours", 72)), 1), 720)
@@ -359,7 +383,7 @@ def api_admin_create_invite():
 @bp.route("/api/admin/invites/revoke", methods=["POST"])
 def api_admin_revoke_invite():
     data = request.get_json(silent=True) or {}
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
     token = (data.get("token") or "").strip()
 
     if db.get_device_role(fingerprint) != "super_admin":
@@ -375,7 +399,7 @@ def api_admin_revoke_invite():
 def api_enroll_check():
     data = request.get_json(silent=True) or {}
     token = (data.get("token") or "").strip()
-    fingerprint = (data.get("fingerprint") or "").strip()
+    fingerprint = _device_id(data)
 
     if db.is_admin_device(fingerprint):
         return jsonify({"ok": False, "error": "Device already enrolled"})
@@ -391,8 +415,8 @@ def api_enroll_check():
 def api_enroll_submit():
     data = request.get_json(silent=True) or {}
     token = (data.get("token") or "").strip()
-    fingerprint = (data.get("fingerprint") or "").strip()
-    signature = (data.get("signature") or "").strip() or None
+    fingerprint = _device_id(data)
+    signature = _signature(data)
     name = (data.get("name") or "").strip() or "Invited Device"
 
     if not fingerprint:
